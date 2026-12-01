@@ -1,0 +1,20 @@
+{
+  "name": "opencode-vibe-auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/mistral": "3.0.82",
+    "@opencode/plugin": "2.3.2"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3"
+  }
+}

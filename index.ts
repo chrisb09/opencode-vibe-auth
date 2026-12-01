@@ -46,14 +46,55 @@ async function vibeKey(): Promise<string> {
   throw new Error("Vibe did not return an API key");
 }
 
+/** Router-facing catalog facts for the models the model router dispatches to.
+ * Variants map #low/#high/#max (and #none) selections onto @ai-sdk/mistral's
+ * reasoningEffort, which the package sends as `reasoning_effort` in the body. */
+interface RoutedModel {
+  input: string[];
+  output: number;
+  variants: Array<{ id: string; settings: { reasoningEffort: string } }>;
+}
+const ROUTED: Record<string, RoutedModel> = {
+  "deepseek-v4-1-flash-1017": {
+    input: ["text"],
+    output: 128_000,
+    variants: [
+      { id: "none", settings: { reasoningEffort: "none" } },
+      { id: "low", settings: { reasoningEffort: "low" } },
+      { id: "high", settings: { reasoningEffort: "high" } },
+      { id: "max", settings: { reasoningEffort: "max" } },
+    ],
+  },
+  "zai-glm-5-3": {
+    input: ["text"],
+    output: 131_072,
+    variants: [
+      { id: "low", settings: { reasoningEffort: "low" } },
+      { id: "high", settings: { reasoningEffort: "high" } },
+      { id: "max", settings: { reasoningEffort: "max" } },
+    ],
+  },
+  "zai-glm-5-3-flash": {
+    input: ["text", "image", "video", "pdf"],
+    output: 131_072,
+    variants: [
+      { id: "low", settings: { reasoningEffort: "low" } },
+      { id: "high", settings: { reasoningEffort: "high" } },
+      { id: "max", settings: { reasoningEffort: "max" } },
+    ],
+  },
+};
+
 function modelInfo(id: string, name: string, context: number, vision = true): Model.Info {
   const modelID = Model.ID.make(id);
+  const routed = ROUTED[id];
   return {
     ...Model.Info.default(providerID, modelID),
     name,
     package: `aisdk:${sdkPackage}`,
-    capabilities: { tools: true, input: vision ? ["text", "image"] : ["text"], output: ["text"] },
-    limit: { context, output: 8192 },
+    capabilities: { tools: true, input: routed?.input ?? (vision ? ["text", "image"] : ["text"]), output: ["text"] },
+    limit: { context, output: routed?.output ?? 8192 },
+    ...(routed ? { variants: routed.variants } : {}),
     cost: [],
     status: "active",
     enabled: true,

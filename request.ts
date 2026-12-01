@@ -65,6 +65,10 @@ export function createVibeFetch(
     headers.set("x-affinity", session);
     headers.set("authorization", `Bearer ${await getKey()}`);
     headers.delete("content-length");
+    // OpenCode's quota guard passes routing metadata (execution id, model pin,
+    // account pin) through call headers. It is consumed locally and must never
+    // reach the upstream API.
+    for (const name of [...headers.keys()]) if (name.toLowerCase().startsWith("x-opencode-router-")) headers.delete(name);
     return send(new Request(request, {
       headers,
       body: JSON.stringify(rewriteRequest(body, session, version)),

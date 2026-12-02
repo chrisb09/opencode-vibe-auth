@@ -5,7 +5,8 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createMistral } from "@ai-sdk/mistral";
-import { Integration, Model, Plugin, Provider } from "@opencode/plugin";
+import { Integration, Model, Plugin, Provider, Rpc } from "@opencode/plugin";
+import type { Context } from "@opencode/plugin/promise/plugin";
 import { createVibeFetch } from "./request";
 
 const execFile = promisify(execFileCallback);
@@ -131,6 +132,25 @@ async function vibeModels(): Promise<Model.Info[]> {
   }
 }
 
+/** Resolve the credential this provider actually authenticates with: a
+ * connected key, else the locally logged-in Vibe CLI's key. Shared with
+ * other local plugins so the model router can bind its quota account to
+ * the same identity without a manual /connect step. */
+const rpc = Rpc.define({
+  id: "mistral-vibe",
+  methods: {
+    key: { input: { type: "object", additionalProperties: false }, output: { type: "string" } },
+  },
+  events: {},
+});
+
+async function resolveKey(ctx: Context): Promise<string> {
+  const connection = await ctx.integration.connection.active(integrationID);
+  const credential = connection && await ctx.integration.connection.resolve(connection);
+  if (credential?.type === "key" && credential.key) return credential.key;
+  return vibeKey();
+}
+
 export default Plugin.define({
   id: "mistral-vibe",
   async setup(ctx) {
@@ -159,18 +179,15 @@ export default Plugin.define({
     await ctx.session.hook("model.request", (event) => {
       event.headers["x-affinity"] = affinity(event.sessionID);
     }, { providerID });
+    await ctx.rpc.register(rpc, {
+      key: async () => resolveKey(ctx),
+    });
     await ctx.aisdk.hook("sdk", async (event) => {
       if (event.model.providerID !== providerID) return;
-      const getKey = async () => {
-        const connection = await ctx.integration.connection.active(integrationID);
-        const credential = connection && await ctx.integration.connection.resolve(connection);
-        if (credential?.type === "key" && credential.key) return credential.key;
-        return vibeKey();
-      };
       event.sdk = createMistral({
         baseURL,
         apiKey: "vibe",
-        fetch: createVibeFetch(getKey, version),
+        fetch: createVibeFetch(() => resolveKey(ctx), version),
       });
     });
   },
